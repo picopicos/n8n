@@ -113,9 +113,10 @@ import {
 	isCommunityPackageName,
 	isHitlToolType,
 } from 'n8n-workflow';
-import { computed, nextTick, ref } from 'vue';
+import { computed, inject, nextTick, ref } from 'vue';
 import { useUniqueNodeName } from '@/app/composables/useUniqueNodeName';
 import { injectWorkflowState } from '@/app/composables/useWorkflowState';
+import { WorkflowDocumentStoreKey } from '@/app/constants/injectionKeys';
 import { isPresent, tryToParseNumber } from '@/app/utils/typesUtils';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
 import type { CanvasLayoutEvent } from '@/features/workflows/canvas/composables/useCanvasLayout';
@@ -187,6 +188,11 @@ export function useCanvasOperations() {
 	const experimentalNdvStore = useExperimentalNdvStore();
 	const templatesStore = useTemplatesStore();
 	const focusPanelStore = useFocusPanelStore();
+
+	// Injected from WorkflowLayout's provide. Will be null when called from
+	// useWorkflowInitialization (same component that provides it) but available
+	// when called from child components like NodeView.
+	const workflowDocumentStoreRef = inject(WorkflowDocumentStoreKey, null);
 
 	const i18n = useI18n();
 	const toast = useToast();
@@ -2305,6 +2311,12 @@ export function useCanvasOperations() {
 		workflowsStore.setConnections(data.connections);
 		workflowState.setWorkflowProperty('createdAt', data.createdAt);
 		workflowState.setWorkflowProperty('updatedAt', data.updatedAt);
+
+		// Update the provided workflow document store ref so injected consumers
+		// (NDV, RunData, etc.) always see the current store.
+		if (workflowDocumentStoreRef) {
+			workflowDocumentStoreRef.value = workflowDocumentStore;
+		}
 
 		return { workflowDocumentStore };
 	}
