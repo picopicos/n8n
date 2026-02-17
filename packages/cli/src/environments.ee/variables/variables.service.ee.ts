@@ -9,6 +9,7 @@ import { FeatureNotLicensedError } from '@/errors/feature-not-licensed.error';
 import { ForbiddenError } from '@/errors/response-errors/forbidden.error';
 import { NotFoundError } from '@/errors/response-errors/not-found.error';
 import { VariableCountLimitReachedError } from '@/errors/variable-count-limit-reached.error';
+import { VariableValidationError } from '@/errors/variable-validation.error';
 import { EventService } from '@/events/event.service';
 import { CacheService } from '@/services/cache/cache.service';
 import { ProjectService } from '@/services/project.service.ee';
@@ -268,6 +269,16 @@ export class VariablesService {
 		);
 		if (!userHasRightOnExistingVariable) {
 			throw new ForbiddenError('You are not allowed to update this variable');
+		}
+
+		// Enforce strict format when changing the key (must be valid JavaScript identifier)
+		if (variable.key && variable.key !== existingVariable.key) {
+			const STRICT_KEY_REGEX = /^[A-Za-z0-9_]+$/;
+			if (!STRICT_KEY_REGEX.test(variable.key)) {
+				throw new VariableValidationError(
+					'When changing the variable key, it can only contain letters, numbers, and underscores (A-Za-z0-9_). Existing keys can be kept as-is.',
+				);
+			}
 		}
 
 		// Project id can be undefined (not provided, keep the existing) or null (move to global scope) or a string (move to project)

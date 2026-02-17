@@ -1,18 +1,20 @@
 import { z } from 'zod';
 
-import { Z } from '../../zod-class';
-
-export const KEY_NAME_REGEX = /^[A-Za-z0-9_]+$/;
-export const KEY_MAX_LENGTH = 50;
+export const VARIABLE_KEY_REGEX = /^[A-Za-z0-9_]+$/;
+export const VARIABLE_KEY_MAX_LENGTH = 50;
 export const VALUE_MAX_LENGTH = 1000;
 export const TYPE_ENUM = ['string'] as const;
 export const TYPE_DEFAULT: (typeof TYPE_ENUM)[number] = 'string';
 
+/**
+ * Exists for the update endpoint, where variables that existed before we added the VARIABLE_KEY_REGEX
+ * should still be possible to be saved with their old "invalid" key
+ */
 export const variableKeySchema = z
 	.string()
 	.min(1, 'key must be at least 1 character long')
-	.max(KEY_MAX_LENGTH, 'key cannot be longer than 50 characters')
-	.regex(KEY_NAME_REGEX, 'key can only contain characters A-Za-z0-9_');
+	.max(VARIABLE_KEY_MAX_LENGTH, 'key cannot be longer than 50 characters')
+	.regex(VARIABLE_KEY_REGEX, 'key can only contain characters A-Za-z0-9_');
 
 export const variableValueSchema = z
 	.string()
@@ -20,8 +22,8 @@ export const variableValueSchema = z
 
 export const variableTypeSchema = z.enum(TYPE_ENUM).default(TYPE_DEFAULT);
 
-export class BaseVariableRequestDto extends Z.class({
-	key: variableKeySchema,
-	type: variableTypeSchema,
-	value: variableValueSchema,
-}) {}
+export const strictVariableKeySchema = z
+	.string()
+	.min(1, 'key must be at least 1 character long')
+	.max(VARIABLE_KEY_MAX_LENGTH, 'key cannot be longer than 50 characters')
+	.regex(VARIABLE_KEY_REGEX, 'key can only contain letters, numbers, and underscores (A-Za-z0-9_)');

@@ -1,5 +1,5 @@
 import { createTeamProject, linkUserToProject, testDb } from '@n8n/backend-test-utils';
-import { VariablesRepository } from '@n8n/db';
+import { generateNanoId, VariablesRepository } from '@n8n/db';
 import { Container } from '@n8n/di';
 import type { AssignableProjectRole } from '@n8n/permissions';
 import { mock } from 'jest-mock-extended';
@@ -624,6 +624,137 @@ describe('VariablesService', () => {
 				value: 'value2',
 				project: { id: project2.id, name: project2.name },
 			});
+		});
+	});
+
+	describe('update() - Key Change Validation', () => {
+		it('should allow updating value without changing legacy key with underscores', async () => {
+			// ARRANGE - Create a variable with legacy underscore key (bypassing strict validation)
+			const admin = await createAdmin();
+			const variable = await variablesRepository.save({
+				id: generateNanoId(),
+				key: 'MY_OLD_VAR',
+				value: 'original',
+				type: 'string',
+			});
+			await variablesService.updateCache();
+
+			// ACT - Update only the value, not the key
+			const updatedVariable = await variablesService.update(admin, variable.id, {
+				value: 'new value',
+			});
+
+			// ASSERT
+			expect(updatedVariable).toBeDefined();
+			expect(updatedVariable.key).toBe('MY_OLD_VAR');
+			expect(updatedVariable.value).toBe('new value');
+		});
+
+		it('should allow changing key from one valid format to another (both with underscores)', async () => {
+			// ARRANGE - Create a variable with uppercase underscore key
+			const admin = await createAdmin();
+			const variable = await variablesRepository.save({
+				id: generateNanoId(),
+				key: 'MY_OLD_VAR',
+				value: 'test',
+				type: 'string',
+			});
+			await variablesService.updateCache();
+
+			// ACT - Change to different underscore format
+			const updatedVariable = await variablesService.update(admin, variable.id, {
+				key: 'ANOTHER_VAR',
+			});
+
+			// ASSERT
+			expect(updatedVariable).toBeDefined();
+			expect(updatedVariable.key).toBe('ANOTHER_VAR');
+			expect(updatedVariable.value).toBe('test');
+		});
+
+		it('should allow changing key to camelCase format', async () => {
+			// ARRANGE - Create a variable with uppercase underscore key
+			const admin = await createAdmin();
+			const variable = await variablesRepository.save({
+				id: generateNanoId(),
+				key: 'MY_OLD_VAR',
+				value: 'test',
+				type: 'string',
+			});
+			await variablesService.updateCache();
+
+			// ACT - Change to camelCase
+			const updatedVariable = await variablesService.update(admin, variable.id, {
+				key: 'myNewVar',
+			});
+
+			// ASSERT
+			expect(updatedVariable).toBeDefined();
+			expect(updatedVariable.key).toBe('myNewVar');
+			expect(updatedVariable.value).toBe('test');
+		});
+
+		it('should allow changing key between valid formats with underscores', async () => {
+			// ARRANGE - Create a variable with lowercase underscore key
+			const admin = await createAdmin();
+			const variable = await createVariable('my_old_var', 'test');
+
+			// ACT - Rename to another valid format
+			const updatedVariable = await variablesService.update(admin, variable.id, {
+				key: 'my_renamed_var',
+			});
+
+			// ASSERT
+			expect(updatedVariable).toBeDefined();
+			expect(updatedVariable.key).toBe('my_renamed_var');
+		});
+
+		it('should reject changing key to invalid format with special characters', async () => {
+			// ARRANGE
+			const admin = await createAdmin();
+			const variable = await createVariable('my_var', 'test');
+
+			// ACT & ASSERT - Try to change to invalid format
+			await expect(variablesService.update(admin, variable.id, { key: 'my@var' })).rejects.toThrow(
+				'A-Za-z0-9_',
+			);
+		});
+
+		it('should reject changing key to format with hyphens (not valid JavaScript identifier)', async () => {
+			// ARRANGE
+			const admin = await createAdmin();
+			const variable = await createVariable('my_var', 'test');
+
+			// ACT & ASSERT - Try to change to hyphenated format
+			await expect(variablesService.update(admin, variable.id, { key: 'my-var' })).rejects.toThrow(
+				'A-Za-z0-9_',
+			);
+		});
+
+		it('should allow updating value and project without changing legacy key', async () => {
+			// ARRANGE
+			const admin = await createAdmin();
+			const project = await createTeamProject();
+			await linkUserToProject(admin, project, 'project:admin');
+			const variable = await variablesRepository.save({
+				id: generateNanoId(),
+				key: 'LEGACY_VAR',
+				value: 'original',
+				type: 'string',
+			});
+			await variablesService.updateCache();
+
+			// ACT - Update value and move to project, but don't change key
+			const updatedVariable = await variablesService.update(admin, variable.id, {
+				value: 'new value',
+				projectId: project.id,
+			});
+
+			// ASSERT
+			expect(updatedVariable).toBeDefined();
+			expect(updatedVariable.key).toBe('LEGACY_VAR');
+			expect(updatedVariable.value).toBe('new value');
+			expect(updatedVariable.project?.id).toBe(project.id);
 		});
 	});
 });
